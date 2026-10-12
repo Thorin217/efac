@@ -38,6 +38,8 @@ class SendEmailJob implements ShouldQueue
 
     private $nitEmitter;
 
+    private $jwtToken;
+
     /**
      * Create a new job instance.
      *
@@ -54,7 +56,8 @@ class SendEmailJob implements ShouldQueue
         $sealReception,
         $completeAddress,
         $photoEntity,
-        $nitEmitter
+        $nitEmitter,
+        $jwtToken = null
     ) {
         $this->generateCode = $generateCode;
         $this->emitterEmail = $emitterEmail;
@@ -65,6 +68,7 @@ class SendEmailJob implements ShouldQueue
         $this->dteJson = $dteJson;
         $this->sealReception = $sealReception;
         $this->photoEntity = $photoEntity;
+        $this->jwtToken = $jwtToken;
 
         $this->pdfPath = base_path('storage/invoices/' . $nitEmitter . '/' . $partsDate[0] . '/' . $partsDate[1] . '/' . $partsDate[2] . '/' . $generateCode . '.pdf');
     }
@@ -86,6 +90,7 @@ class SendEmailJob implements ShouldQueue
             $this->sealReception,
             $this->pdfPath,
             $this->photoEntity,
+            $this->jwtToken,
         ));
     }
 }

@@ -177,7 +177,8 @@ class SendDocumentToExternalApi implements ShouldQueue
                 $this->dte->salePoint->subsidiary->emitterEntity->entity->city->state->name . ", " .
                 $this->dte->salePoint->subsidiary->emitterEntity->entity->city->department->name,
             Storage::url($photoEntity),
-            $this->nitEmitter
+            $this->nitEmitter,
+            $registerToken->token,
         );
         //*/
     }

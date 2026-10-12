@@ -80,6 +80,7 @@ class ResendEmailByDteJob implements ShouldQueue
                 $entityInfo->entity->city->department->name,
             Storage::url($entityInfo->entity->photo),
             $nitEmitter,
+            $this->tokenSuccessInfo->token,
         );
         //*/
     }

@@ -31,6 +31,8 @@ class GenericDocumentEmail extends Mailable
 
     public $photoEntity;
 
+    public $jwtToken;
+
     /**
      * Create a new message instance.
      *
@@ -46,6 +48,7 @@ class GenericDocumentEmail extends Mailable
         $sealReception,
         $pdfPath,
         $photoEntity,
+        $jwtToken = null,
     ) {
         $this->generateCode = $generateCode;
         $this->receiverName = $receiverName;
@@ -54,6 +57,7 @@ class GenericDocumentEmail extends Mailable
         $this->sealReception = $sealReception;
         $this->pdfPath = $pdfPath;
         $this->photoEntity = $photoEntity;
+        $this->jwtToken = $jwtToken;
 
         $this->from(config('mail.from.address'), $emitterName);
     }
@@ -105,17 +109,19 @@ class GenericDocumentEmail extends Mailable
     }
 
     /**
-     * Fusiona el JSON del documento firmado con el Sello de Recepcion que
-     * devolvio Hacienda, produciendo el "Archivo DTE" tal como debe
-     * entregarse al receptor (ver dte-fields.csv, seccion 12: el campo
-     * selloRecibido no forma parte del documento transmitido, pero si debe
-     * incorporarse al archivo que se entrega).
+     * Fusiona el JSON del documento con su firma electronica (el JWT firmado,
+     * tal como se transmitio) y el Sello de Recepcion que devolvio Hacienda,
+     * produciendo el "Archivo DTE" tal como debe entregarse al receptor --
+     * confirmado contra archivos DTE reales recibidos de otros emisores
+     * (ambos incluyen "firmaElectronica"/"firma" ademas de "selloRecibido"
+     * como campos de primer nivel, no solo el sello).
      */
     private function archivoDte(): string
     {
         $document = json_decode($this->dteJson, true) ?? [];
         $sealReception = json_decode($this->sealReception, true) ?? [];
 
+        $document['firmaElectronica'] = $this->jwtToken;
         $document['selloRecibido'] = $sealReception['selloRecibido'] ?? null;
 
         return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
