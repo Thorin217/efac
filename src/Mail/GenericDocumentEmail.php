@@ -92,13 +92,32 @@ class GenericDocumentEmail extends Mailable
         return [
             Attachment::fromPath($this->pdfPath)->as("DTE_{$this->generateCode}.pdf"),
 
+            // El Anexo I de la Normativa de Cumplimiento (DTE 2.0) exige
+            // entregar al receptor un unico archivo con el Sello de Recepcion
+            // ya incorporado al documento -- antes se mandaban dos JSON
+            // separados (el documento sin sello y la respuesta de Hacienda
+            // aparte), lo cual no corresponde al "Archivo DTE" que pide la
+            // normativa.
             Attachment::fromData(function () {
-                return $this->dteJson;
-            }, "dte-{$this->generateCode}.json"),
-
-            Attachment::fromData(function () {
-                return $this->sealReception;
-            }, "recepcion-{$this->generateCode}.json"),
+                return $this->archivoDte();
+            }, "DTE_{$this->generateCode}.json"),
         ];
+    }
+
+    /**
+     * Fusiona el JSON del documento firmado con el Sello de Recepcion que
+     * devolvio Hacienda, produciendo el "Archivo DTE" tal como debe
+     * entregarse al receptor (ver dte-fields.csv, seccion 12: el campo
+     * selloRecibido no forma parte del documento transmitido, pero si debe
+     * incorporarse al archivo que se entrega).
+     */
+    private function archivoDte(): string
+    {
+        $document = json_decode($this->dteJson, true) ?? [];
+        $sealReception = json_decode($this->sealReception, true) ?? [];
+
+        $document['selloRecibido'] = $sealReception['selloRecibido'] ?? null;
+
+        return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }
