@@ -55,13 +55,21 @@ class MakeContingencyJsonTokenJob implements ShouldQueue
 
         $objectForToken = json_encode(MainContingencyResource::make($this->contingency));
 
+        // Igual que en MakeCancellationJsonTokenJob: la contingencia se
+        // reporta en el mismo ambiente en que se creo, con las credenciales
+        // de ese ambiente -- antes esto siempre usaba produccion sin
+        // importar el equipo.
+        $emitter = $this->contingency->salePoint->subsidiary->emitterEntity;
+        $ambiente = $this->contingency->ambiente ?? '01';
+
         SendContingencyToExternalApi::dispatchSync(
             $this->contingency,
-            $this->contingency->salePoint->subsidiary->emitterEntity->entity->docClientTypes()->where('default', true)->first()->pivot->value,
-            $this->contingency->salePoint->subsidiary->emitterEntity->signer_password,
-            $this->contingency->salePoint->subsidiary->emitterEntity->api_password,
+            $emitter->entity->docClientTypes()->where('default', true)->first()->pivot->value,
+            $emitter->signerPasswordFor($ambiente),
+            $emitter->apiPasswordFor($ambiente),
             $objectForToken,
             JsonSchemaFileNameEnum::CONTINGENCY,
+            $ambiente,
         );
 
         SendDteInContingency::dispatch(

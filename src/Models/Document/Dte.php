@@ -268,19 +268,30 @@ class Dte extends Model
     {
         $dteTypeId = $dte->dte_type_id;
         $dataDteType = DteType::find($dteTypeId);
-        $salePoint = SalePoint::find($dte->sale_point_id)->load(['subsidiary']);
+        $salePoint = SalePoint::find($dte->sale_point_id)->load(['subsidiary.emitterEntity']);
+        $emitterEntityId = $salePoint->subsidiary->emitterEntity->id;
+        $ambiente = $dte->ambiente ?? config('efac.external_env');
+        $year = Carbon::now()->year;
 
         $codeSubsidiary = $salePoint->subsidiary->code ?? DefaultsEnum::CodeOutlet->value;
         $codeSalePoint = $salePoint->code ?? DefaultsEnum::CodeOutlet->value;
 
-        $countDocuments = self::where('dte_type_id', $dteTypeId)
-            ->whereYear('date', Carbon::now()->year)
-            ->whereHas('salePoint.subsidiary.emitterEntity', function ($query) use ($salePoint) {
-                $query->whereId($salePoint->subsidiary->emitterEntity->id);
-            })
-            ->count();
+        // Correlativo separado por ambiente (pruebas 00 / produccion 01) y
+        // por anio (se reinicia cada 1 de enero), con bloqueo atomico. Si
+        // todavia no hay contador para esta combinacion se inicializa con
+        // el conteo en vivo (mecanismo anterior), para no perder la
+        // continuidad de numeros ya emitidos.
+        $nextNumber = DteNumberControl::nextFor($emitterEntityId, $dteTypeId, $ambiente, $year, function () use ($dteTypeId, $year, $emitterEntityId, $ambiente) {
+            return self::where('dte_type_id', $dteTypeId)
+                ->where('ambiente', $ambiente)
+                ->whereYear('date', $year)
+                ->whereHas('salePoint.subsidiary.emitterEntity', function ($query) use ($emitterEntityId) {
+                    $query->whereId($emitterEntityId);
+                })
+                ->count();
+        });
 
-        $correlative = str_pad($countDocuments + 1, 15, '0', STR_PAD_LEFT);
+        $correlative = str_pad($nextNumber, 15, '0', STR_PAD_LEFT);
 
         return "DTE-{$dataDteType->goes_id}-{$codeSubsidiary}{$codeSalePoint}-{$correlative}";
     }

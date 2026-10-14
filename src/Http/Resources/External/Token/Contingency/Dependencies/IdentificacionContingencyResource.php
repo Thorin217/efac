@@ -17,7 +17,7 @@ class IdentificacionContingencyResource extends JsonResource
     {
         return [
             'version' => config('efac.contingency_version'),
-            'ambiente' => config('efac.external_env'),
+            'ambiente' => $this->resource->ambiente ?? config('efac.external_env'),
             'codigoGeneracion' => $this->resource->generate_code,
             'fTransmision' => Carbon::parse($this->resource->updated_at)->format('Y-m-d'),
             'hTransmision' => Carbon::parse($this->resource->updated_at)->format('H:i:s'),

@@ -51,18 +51,23 @@ final class BoosterService
 
         $receiverEntity = ReceiverEntity::where('entity_id', $data['entity_id'])->first();
 
-        if (
-            $dteType->can_go_into_contingency &&
-            Contingency::externalApiAccepted()->exists()
-        ) {
-            $contingencyId = Contingency::externalApiAccepted()->first()->id ?? null;
+        // Scoped por entity_id: una contingencia abierta de OTRO equipo no
+        // debe engancharse a un DTE de este equipo.
+        $openContingency = $dteType->can_go_into_contingency
+            ? Contingency::externalApiAccepted()->where('entity_id', $data['emitter_entity_id'])->first()
+            : null;
+
+        if ($openContingency) {
+            $contingencyId = $openContingency->id;
             [$modelType, $operationType] = ExternalService::getDependenciesContingency();
         }
 
-        // '00' (pruebas) si el equipo dueno de esta entidad emisora esta
-        // marcado como demo -- se fija una sola vez aqui, al crear el DTE, no
-        // se vuelve a recalcular despues aunque el equipo deje de ser demo.
-        $isDemoTeam = Team::where('entity_id', $data['emitter_entity_id'])->value('is_demo');
+        // '00' (pruebas) si el equipo dueno de esta entidad emisora tiene
+        // activado el ambiente de pruebas -- se fija una sola vez aqui, al
+        // crear el DTE, no se vuelve a recalcular despues aunque el equipo
+        // lo desactive mas adelante. Independiente de is_demo (esa es la
+        // cuenta trial con vencimiento, un concepto distinto).
+        $testEnvironmentEnabled = Team::where('entity_id', $data['emitter_entity_id'])->value('test_environment_enabled');
 
         return $this->documentService->createDocument([
             'entity_id' => $data['emitter_entity_id'],
@@ -79,7 +84,7 @@ final class BoosterService
             'documentable_id' => $data['documentable_id'] ?? null,
             'documentable_type' => $data['documentable_type'] ?? null,
             'only_address' => $data['only_address'] ?? null,
-            'ambiente' => $isDemoTeam ? '00' : '01',
+            'ambiente' => $testEnvironmentEnabled ? '00' : '01',
         ]);
     }
 

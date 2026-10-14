@@ -26,7 +26,9 @@ final class ContingencyService
      **/
     public function createAndSendContingency(array $data)
     {
-        if (Contingency::externalApiAccepted()->exists()) {
+        // Scoped por entity_id: una contingencia abierta de OTRO equipo no
+        // debe bloquear ni mezclarse con la de este equipo.
+        if (Contingency::externalApiAccepted()->where('entity_id', $data['entity_id'] ?? null)->exists()) {
             throw new CustomHttpException('Ya existe un evento de contigencia activo.', 409);
         }
 
@@ -73,8 +75,12 @@ final class ContingencyService
         $contingencyId = null;
         [$modelType, $operationType] = ExternalService::getDependenciesContingency();
 
-        if (Contingency::externalApiAccepted()->exists()) {
-            $contingencyId = Contingency::externalApiAccepted()->first()->id;
+        // Scoped por entity_id: la contingencia abierta debe ser la de ESTE
+        // equipo, no la de cualquier otro que tambien este en contingencia.
+        $openContingency = Contingency::externalApiAccepted()->where('entity_id', $dte->entity_id)->first();
+
+        if ($openContingency) {
+            $contingencyId = $openContingency->id;
             DteType::find($dte->dte_type_id)->update(['has_contingency' => 1]);
         } else {
             $contingencyService = new ContingencyService();
@@ -83,6 +89,11 @@ final class ContingencyService
                 'description' => null,
                 'user_id' => $dte->user_id,
                 'sale_point_id' => $dte->sale_point_id,
+                // El DTE que disparo esto ya tiene su ambiente/equipo fijos
+                // desde que se creo -- la contingencia hereda esos mismos,
+                // no hay que recalcularlos.
+                'entity_id' => $dte->entity_id,
+                'ambiente' => $dte->ambiente,
                 'start_date' => Carbon::make($dte->date)->setTime(7, 0, 0),
                 'dte_types' => [$dte->dte_type_id],
             ])->id;

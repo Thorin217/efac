@@ -23,6 +23,7 @@ class SendContingencyToExternalApi implements ShouldQueue
     private $passwordApi;
     private $dteJson;
     private $nameJsonSchema;
+    private $ambiente;
 
     /**
      * Create a new job instance.
@@ -35,7 +36,8 @@ class SendContingencyToExternalApi implements ShouldQueue
         $passwordSigner,
         $passwordApi,
         $dteJson,
-        $jsonSchema
+        $jsonSchema,
+        string $ambiente = '01',
     ) {
         $this->contingency = $contingency;
         $this->nitEmitter = $nitEmitter;
@@ -43,6 +45,7 @@ class SendContingencyToExternalApi implements ShouldQueue
         $this->passwordApi = $passwordApi;
         $this->dteJson = $dteJson;
         $this->nameJsonSchema = $jsonSchema->value;
+        $this->ambiente = $ambiente;
     }
 
     /**
@@ -65,7 +68,8 @@ class SendContingencyToExternalApi implements ShouldQueue
             $this->passwordSigner,
             $this->passwordApi,
             $this->dteJson,
-            $registerToken
+            $registerToken,
+            $this->ambiente,
         );
 
         $cancellationRequest = [
@@ -73,7 +77,7 @@ class SendContingencyToExternalApi implements ShouldQueue
             'documento' => $registerToken->token,
         ];
 
-        $externalSealReception = ExternalService::sendContingencyDocument($bearerToken, $cancellationRequest, $registerToken);
+        $externalSealReception = ExternalService::sendContingencyDocument($bearerToken, $cancellationRequest, $registerToken, $this->ambiente);
 
         $registerToken->seal_reception = $externalSealReception;
         $registerToken->save();

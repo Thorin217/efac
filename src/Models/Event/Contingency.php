@@ -25,7 +25,9 @@ class Contingency extends Model
         'generate_code',
         'description',
         'start_date',
-        'end_date'
+        'end_date',
+        'entity_id',
+        'ambiente',
     ];
 
     protected $casts = [
