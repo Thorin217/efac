@@ -10,91 +10,208 @@ use Exactum\Efac\Efac;
 use Exactum\Efac\Services\External\ExternalService;
 
 /**
- * Traduce el JSON de cualquier DTE (tal como se transmitio a Hacienda) a
- * secciones listas para pintar: identificacion, emisor/receptor, columnas
- * y filas de items, totales, pagos, etc. Los disenos de
- * resources/views/pdfs/designs/ solo se ocupan de la presentacion, asi un
- * mismo diseno sirve para todos los tipos de documento (factura, CCF, notas,
- * sujeto excluido, exportacion, retencion, donacion, liquidacion...).
+ * Traduce el JSON de un DTE (tal como se transmitio a Hacienda) a secciones
+ * listas para pintar, siguiendo las representaciones graficas del Manual
+ * Funcional del Sistema de Transmision v2.0 (seccion XXII) y las reglas de
+ * su seccion IV:
+ *
+ *  - Campos "A": siempre se muestran (aunque valgan 0).
+ *  - Secciones "D" (venta por cuenta de terceros, documentos relacionados,
+ *    otros documentos asociados): si el tipo de documento las tiene pero no
+ *    se llenaron, se muestra el nombre de la seccion con un guion.
+ *
+ * Que campos/secciones aplican se decide por el propio JSON: los esquemas
+ * de Hacienda exigen todas sus claves (con null si no aplica), asi que una
+ * clave presente indica que el tipo/version la tiene. Las etiquetas y el
+ * orden salen del manual, por tipo de documento.
+ *
+ * Los disenos de resources/views/pdfs/designs/ solo se ocupan de la
+ * presentacion; todos consumen esta misma estructura.
  */
 class DtePdfViewModel
 {
-    /**
-     * Columnas posibles de cuerpoDocumento, en el orden en que se muestran.
-     * Una columna aparece si algun item trae ese campo; las marcadas con
-     * hideZero se omiten si todos sus valores son 0 (p. ej. ventas exentas
-     * en una factura que no tiene ninguna).
-     */
-    private const ITEM_COLUMNS = [
-        'numItem' => ['label' => '#', 'type' => 'int', 'align' => 'center'],
-        'cantidad' => ['label' => 'Cant.', 'type' => 'qty', 'align' => 'center'],
+    public const DASH = '-';
+
+    /** Definicion de cada columna posible de cuerpoDocumento. */
+    private const COLUMN_TYPES = [
+        'numItem' => ['label' => 'N°', 'type' => 'int', 'align' => 'center'],
+        'numeroDocumento' => ['label' => 'N° de Doc. Relacionado', 'type' => 'text', 'align' => 'left'],
+        'numDocumento' => ['label' => 'N° del Doc. Relacionado', 'type' => 'text', 'align' => 'left'],
+        'tipoDte' => ['label' => 'Tipo de Doc. Relacionado', 'type' => 'dteType', 'align' => 'left'],
+        'tipoGeneracion' => ['label' => 'Tipo de Generación', 'type' => 'generation', 'align' => 'left'],
+        'fechaEmision' => ['label' => 'Fecha del Doc.', 'type' => 'text', 'align' => 'center'],
+        'fechaGeneracion' => ['label' => 'Fecha', 'type' => 'text', 'align' => 'center'],
+        'ivaPerci' => ['label' => 'IVA Percibido', 'type' => 'money', 'align' => 'right'],
+        'totalIva' => ['label' => 'IVA 13%', 'type' => 'money', 'align' => 'right'],
+        'ivaRete' => ['label' => 'IVA Retenido', 'type' => 'money', 'align' => 'right'],
+        'cantidad' => ['label' => 'Cantidad', 'type' => 'qty', 'align' => 'center'],
         'uniMedida' => ['label' => 'Unidad', 'type' => 'unit', 'align' => 'center'],
         'codigo' => ['label' => 'Código', 'type' => 'text', 'align' => 'left'],
-        'tipoDte' => ['label' => 'Tipo de documento', 'type' => 'dteType', 'align' => 'left'],
-        'numDocumento' => ['label' => 'Nº documento', 'type' => 'text', 'align' => 'left'],
-        'numeroDocumento' => ['label' => 'Doc. relacionado', 'type' => 'text', 'align' => 'left'],
-        'fechaEmision' => ['label' => 'Fecha', 'type' => 'text', 'align' => 'center'],
         'descripcion' => ['label' => 'Descripción', 'type' => 'text', 'align' => 'left', 'wide' => true],
-        'precioUni' => ['label' => 'P. unitario', 'type' => 'price', 'align' => 'right'],
-        'valorUni' => ['label' => 'Valor unitario', 'type' => 'price', 'align' => 'right'],
-        'montoDescu' => ['label' => 'Descuento', 'type' => 'money', 'align' => 'right', 'hideZero' => true],
-        'ventaNoSuj' => ['label' => 'No sujetas', 'type' => 'money', 'align' => 'right', 'hideZero' => true],
-        'ventaExenta' => ['label' => 'Exentas', 'type' => 'money', 'align' => 'right', 'hideZero' => true],
-        'noGravado' => ['label' => 'No gravado', 'type' => 'money', 'align' => 'right', 'hideZero' => true],
-        'exportaciones' => ['label' => 'Exportaciones', 'type' => 'money', 'align' => 'right', 'hideZero' => true],
-        'montoSujetoGrav' => ['label' => 'Monto sujeto', 'type' => 'money', 'align' => 'right'],
-        'ivaRetenido' => ['label' => 'IVA retenido', 'type' => 'money', 'align' => 'right'],
-        'ivaItem' => ['label' => 'IVA', 'type' => 'money', 'align' => 'right', 'hideZero' => true],
-        'compra' => ['label' => 'Compra', 'type' => 'money', 'align' => 'right'],
-        'valor' => ['label' => 'Valor', 'type' => 'money', 'align' => 'right'],
-        'ventaGravada' => ['label' => 'Gravadas', 'type' => 'money', 'align' => 'right'],
+        'depreciacion' => ['label' => 'Depreciación', 'type' => 'money', 'align' => 'right'],
+        'precioUni' => ['label' => 'Precio Unitario', 'type' => 'price', 'align' => 'right'],
+        'valorUni' => ['label' => 'Valor Unitario', 'type' => 'price', 'align' => 'right'],
+        'montoDescu' => ['label' => 'Descuento por ítem', 'type' => 'money', 'align' => 'right'],
+        'noGravado' => ['label' => 'Otros montos no afectos', 'type' => 'money', 'align' => 'right'],
+        'ventaNoSuj' => ['label' => 'Ventas No Sujetas', 'type' => 'money', 'align' => 'right'],
+        'ventaExenta' => ['label' => 'Ventas Exentas', 'type' => 'money', 'align' => 'right'],
+        'ventaGravada' => ['label' => 'Ventas Gravadas', 'type' => 'money', 'align' => 'right'],
+        'exportaciones' => ['label' => 'Exportaciones', 'type' => 'money', 'align' => 'right'],
+        'montoSujetoGrav' => ['label' => 'Monto Sujeto a Retención', 'type' => 'money', 'align' => 'right'],
+        'ivaRetenido' => ['label' => 'IVA Retenido', 'type' => 'money', 'align' => 'right'],
+        'compra' => ['label' => 'Compras', 'type' => 'money', 'align' => 'right'],
+        'valor' => ['label' => 'Valor Donado', 'type' => 'money', 'align' => 'right'],
     ];
+
+    /** Columnas del cuerpo por tipo de DTE, en el orden del manual. */
+    private const COLUMNS_BY_TYPE = [
+        '01' => ['numItem', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'montoDescu', 'noGravado', 'ventaNoSuj', 'ventaExenta', 'ventaGravada'],
+        '03' => ['numItem', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'montoDescu', 'noGravado', 'ventaNoSuj', 'ventaExenta', 'ventaGravada'],
+        '04' => ['numItem', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'montoDescu', 'ventaNoSuj', 'ventaExenta', 'ventaGravada'],
+        // Nota de credito/debito que ajusta un CCF...
+        '05' => ['numItem', 'numeroDocumento', 'ivaPerci', 'ivaRete', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'montoDescu', 'noGravado', 'ventaNoSuj', 'ventaExenta', 'ventaGravada'],
+        '06' => ['numItem', 'numeroDocumento', 'ivaPerci', 'ivaRete', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'montoDescu', 'noGravado', 'ventaNoSuj', 'ventaExenta', 'ventaGravada'],
+        // ... y la que ajusta un comprobante de retencion (ver variant())
+        '05-07' => ['numItem', 'numeroDocumento', 'totalIva', 'ivaRete', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'ventaNoSuj', 'ventaExenta', 'ventaGravada'],
+        '06-07' => ['numItem', 'numeroDocumento', 'totalIva', 'ivaRete', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'ventaNoSuj', 'ventaExenta', 'ventaGravada'],
+        '07' => ['numItem', 'tipoDte', 'numDocumento', 'fechaEmision', 'descripcion', 'montoSujetoGrav', 'ivaRetenido'],
+        '08' => ['numItem', 'tipoDte', 'tipoGeneracion', 'numeroDocumento', 'fechaGeneracion', 'descripcion', 'ventaNoSuj', 'ventaExenta', 'ventaGravada', 'exportaciones'],
+        '11' => ['numItem', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'montoDescu', 'noGravado', 'ventaGravada'],
+        '14' => ['numItem', 'cantidad', 'uniMedida', 'codigo', 'descripcion', 'precioUni', 'montoDescu', 'compra'],
+        '15' => ['numItem', 'cantidad', 'uniMedida', 'descripcion', 'depreciacion', 'valorUni', 'valor'],
+    ];
+
+    /** Fila "Suma de Ventas" al pie del cuerpo: columna => campo del resumen. */
+    private const ITEM_TOTALS = [
+        'ventaNoSuj' => 'totalNoSuj',
+        'ventaExenta' => 'totalExenta',
+        'ventaGravada' => 'totalGravada',
+        'exportaciones' => 'totalExportacion',
+    ];
+
+    private const ITEM_TOTALS_TYPES = ['01', '03', '04', '05', '06', '08'];
 
     /**
-     * Campos de resumen, en orden. Se muestran si vienen en el JSON y no son
-     * 0 (salvo "always"). El total final (ver GRAND_TOTAL_KEYS) se pinta
-     * aparte, destacado.
+     * Filas del resumen por tipo, en el orden del manual. "@tributos" es la
+     * lista "Nombre del Tributo / Valor del Tributo". El ultimo campo de cada
+     * lista que exista en el JSON es el total destacado (ver grandTotal()).
+     * Pares como ivaRete/ivaRete1 cubren versiones distintas del esquema:
+     * solo uno existe en cada JSON.
      */
-    private const SUMMARY_ROWS = [
-        'totalNoSuj' => 'Ventas no sujetas',
-        'totalExenta' => 'Ventas exentas',
-        'totalGravada' => 'Ventas gravadas',
-        'exportacion' => 'Exportaciones',
-        'subTotalVentas' => 'Suma de ventas',
-        'totalCompra' => 'Total de compras',
-        'totalSujetoRetencion' => 'Total sujeto a retención',
-        'descuNoSuj' => 'Descuento a no sujetas',
-        'descuExenta' => 'Descuento a exentas',
-        'descuGravada' => 'Descuento a gravadas',
-        'descu' => 'Descuento',
-        'totalDescu' => 'Total de descuentos',
-        'subTotal' => 'Subtotal',
-        '@tributos' => null,
-        'totalIva' => 'IVA',
-        'ivaPerci' => 'IVA percibido',
-        'ivaPerci1' => 'IVA percibido',
-        'ivaRete' => 'IVA retenido',
-        'ivaRete1' => 'IVA retenido',
-        'reteRenta' => 'Renta retenida',
-        'seguro' => 'Seguro',
-        'flete' => 'Flete',
-        'montoTotalOperacion' => 'Monto total de la operación',
-        'totalNoGravado' => 'Otros montos no afectos',
-        'totalNoOnerosas' => 'Operaciones no onerosas',
-        'saldoFavor' => 'Saldo a favor',
-        'totalIvaRetenido' => 'Total IVA retenido',
+    private const SUMMARY_BY_TYPE = [
+        '01' => [
+            'subTotalVentas' => 'Sumatoria de ventas',
+            'descuNoSuj' => 'Descuento global a ventas no sujetas',
+            'descuExenta' => 'Descuento global a ventas exentas',
+            'descuGravada' => 'Descuento global a ventas gravadas',
+            '@tributos' => null,
+            'subTotal' => 'Sub-Total',
+            'ivaRete1' => 'IVA Retenido',
+            'ivaRete' => 'IVA Retenido',
+            'reteRenta' => 'Retención Renta',
+            'montoTotalOperacion' => 'Monto Total de la Operación',
+            'totalNoGravado' => 'Total Otros Montos No Afectos',
+            'totalPagar' => 'Total a Pagar',
+        ],
+        '03' => [
+            'subTotalVentas' => 'Suma Total de Operaciones',
+            'descuNoSuj' => 'Descuento global a ventas no sujetas',
+            'descuExenta' => 'Descuento global a ventas exentas',
+            'descuGravada' => 'Descuento global a ventas gravadas',
+            '@tributos' => null,
+            'subTotal' => 'Sub-Total',
+            'ivaPerci1' => 'IVA Percibido',
+            'ivaPerci' => 'IVA Percibido',
+            'ivaRete1' => 'IVA Retenido',
+            'ivaRete' => 'IVA Retenido',
+            'reteRenta' => 'Retención Renta',
+            'montoTotalOperacion' => 'Monto Total de la Operación',
+            'totalNoGravado' => 'Total Otros montos no afectos',
+            'totalPagar' => 'Total a Pagar',
+        ],
+        '04' => [
+            'subTotalVentas' => 'Suma Total de Operaciones',
+            'descuNoSuj' => 'Descuento global a ventas no sujetas',
+            'descuExenta' => 'Descuento global a ventas exentas',
+            'descuGravada' => 'Descuento global a ventas gravadas',
+            'subTotal' => 'Sub-Total',
+            '@tributos' => null,
+            'montoTotalOperacion' => 'Monto Total de la Operación',
+        ],
+        '05' => [
+            'subTotalVentas' => 'Suma Total de Operaciones',
+            'descuNoSuj' => 'Descuento global a ventas no sujetas',
+            'descuExenta' => 'Descuento global a ventas exentas',
+            'descuGravada' => 'Descuento global a ventas gravadas',
+            '@tributos' => null,
+            'subTotal' => 'Sub-Total',
+            'montoTotalOperacion' => 'Monto Total de la Operación',
+            'ivaPerci1' => 'Total IVA Percibido',
+            'ivaPerci' => 'Total IVA Percibido',
+            'ivaRete1' => 'Total IVA Retenido',
+            'ivaRete' => 'Total IVA Retenido',
+            'reteRenta' => 'Retención Renta',
+            'totalNoGravado' => 'Total Otros Montos no Afectos',
+            'totalPagar' => 'Total a Pagar',
+        ],
+        '05-07' => [
+            'subTotalVentas' => 'Suma Total de Operaciones',
+            'montoTotalOperacion' => 'Monto Total de la Operación',
+            'totalIva' => 'Total IVA 13%',
+            'ivaRete1' => 'Total IVA Retenido',
+            'ivaRete' => 'Total IVA Retenido',
+            'totalPagar' => 'Total a Pagar',
+        ],
+        '07' => [
+            'totalSujetoRetencion' => 'Total Monto sujeto a retención',
+            'totalIVAretenido' => 'Total IVA Retenido',
+        ],
+        '08' => [
+            'subTotal' => 'Suma Total Operaciones',
+            '@tributos' => null,
+            'montoTotalOperacion' => 'Monto Total de la Operación',
+            'ivaPerci' => 'IVA percibido',
+            'total' => 'Total',
+        ],
+        '11' => [
+            'totalGravada' => 'Total de Operaciones Gravadas',
+            'descuento' => 'Descuento Global a Ventas Gravadas',
+            'seguro' => 'Seguro',
+            'flete' => 'Flete',
+            '@tributos' => null,
+            'montoTotalOperacion' => 'Monto Total de la Operación',
+            'totalNoGravado' => 'Total Otros Montos No Afectos',
+            'totalPagar' => 'Total a Pagar',
+        ],
+        '14' => [
+            'totalCompra' => 'Total de Operaciones',
+            'descu' => 'Descuento global al total de operaciones',
+            'subTotal' => 'Sub-Total',
+            'reteRenta' => 'Retención Renta',
+            'totalPagar' => 'Total a Pagar',
+        ],
+        '15' => [
+            'valorTotal' => 'Total de la Donación',
+        ],
     ];
 
-    private const ALWAYS_SHOWN = ['subTotal', 'montoTotalOperacion'];
-
-    /** El primero que exista es el total a destacar. */
-    private const GRAND_TOTAL_KEYS = [
-        'totalPagar' => 'Total a pagar',
-        'total' => 'Total',
-        'valorTotal' => 'Valor total',
-        'totalIvaRetenido' => 'Total IVA retenido',
-        'montoTotalOperacion' => 'Monto total de la operación',
-        'totalCompra' => 'Total de compras',
+    /** Documento contable de liquidacion: cuerpoDocumento es un solo objeto. */
+    private const DCL_BODY = [
+        'periodoLiquidacionFechaInicio' => ['Fecha inicio del periodo de liquidación', 'text'],
+        'periodoLiquidacionFechaFin' => ['Fecha fin del periodo de liquidación', 'text'],
+        'codLiquidacion' => ['Código de liquidación', 'text'],
+        'cantidadDoc' => ['Cantidad de documentos de liquidación', 'int'],
+        'valorOperaciones' => ['Valor de las operaciones a liquidar', 'money'],
+        'montoSinPercepcion' => ['Valores no sujetos a percepción', 'money'],
+        'descripSinPercepcion' => ['Descripción del monto no sujeto a percepción', 'text'],
+        'subTotal' => ['Subtotal', 'money'],
+        'iva' => ['IVA de las operaciones a liquidar', 'money'],
+        'montoSujetoPercepcion' => ['Montos sujetos a percepción sin IVA', 'money'],
+        'ivaPercibido' => ['IVA Percibido (2%)', 'money'],
+        'comision' => ['Comisión', 'money'],
+        'porcentComision' => ['Porcentaje de comisión', 'text'],
+        'ivaComision' => ['IVA de la comisión', 'money'],
+        'liquidoApagar' => ['Valor Líquido a pagar al Afiliado', 'money'],
     ];
 
     public function __construct(
@@ -104,9 +221,13 @@ class DtePdfViewModel
     ) {
     }
 
+    // ------------------------------------------------------------------
+    // Encabezado e identificacion
+    // ------------------------------------------------------------------
+
     public function title(): string
     {
-        return $this->lookup('dte_types', $this->dte->identificacion->tipoDte ?? null) ?? 'Documento Tributario Electrónico';
+        return $this->lookup('dte_types', $this->dteTypeCode()) ?? 'Documento Tributario Electrónico';
     }
 
     public function dteTypeCode(): string
@@ -114,12 +235,28 @@ class DtePdfViewModel
         return (string) ($this->dte->identificacion->tipoDte ?? '');
     }
 
+    /** "Ver.4" del encabezado. */
+    public function version(): string
+    {
+        return 'Ver.' . ($this->dte->identificacion->version ?? '');
+    }
+
     public function isTestEnvironment(): bool
     {
         return ($this->dte->identificacion->ambiente ?? '01') === '00';
     }
 
+    public function generationCode(): string
+    {
+        return (string) ($this->dte->identificacion->codigoGeneracion ?? '');
+    }
+
     /**
+     * Seccion "Identificacion" del manual, en su orden: codigo de
+     * generacion, numero de control, sello de recepcion (ver
+     * identificationCodes()) y modelo de facturacion, tipo de transmision,
+     * fecha y hora de generacion (identificationDetails()).
+     *
      * @return array<int, array{label: string, value: string, mono?: bool}>
      */
     public function identification(): array
@@ -127,20 +264,20 @@ class DtePdfViewModel
         $id = $this->dte->identificacion;
 
         $rows = [
-            ['label' => 'Código de generación', 'value' => (string) $id->codigoGeneracion, 'mono' => true],
-            ['label' => 'Número de control', 'value' => (string) $id->numeroControl, 'mono' => true],
-            ['label' => 'Sello de recepción', 'value' => $this->sealReception ?: 'Pendiente', 'mono' => true],
-            ['label' => 'Fecha y hora de emisión', 'value' => trim(($id->fecEmi ?? '') . ' ' . ($id->horEmi ?? ''))],
-            ['label' => 'Modelo de facturación', 'value' => (string) $this->lookup('model_types', $id->tipoModelo ?? null)],
-            ['label' => 'Tipo de transmisión', 'value' => (string) $this->lookup('operation_types', $id->tipoOperacion ?? null)],
+            ['label' => 'Código de Generación', 'value' => (string) $id->codigoGeneracion, 'mono' => true],
+            ['label' => 'Número de Control', 'value' => (string) $id->numeroControl, 'mono' => true],
+            ['label' => 'Sello de Recepción', 'value' => $this->sealReception ?: 'Pendiente', 'mono' => true],
+            ['label' => 'Modelo de Facturación', 'value' => $this->orDash($this->lookup('model_types', $id->tipoModelo ?? null))],
+            ['label' => 'Tipo de Transmisión', 'value' => $this->orDash($this->lookup('operation_types', $id->tipoOperacion ?? null))],
+            ['label' => 'Fecha y Hora de Generación', 'value' => trim(($id->fecEmi ?? '') . ' ' . ($id->horEmi ?? ''))],
         ];
 
         if (!empty($id->tipoContingencia)) {
-            $rows[] = ['label' => 'Contingencia', 'value' => (string) ($this->lookup('contingency_types', $id->tipoContingencia) ?? $id->tipoContingencia)];
+            $rows[] = ['label' => 'Tipo de Contingencia', 'value' => (string) ($this->lookup('contingency_types', $id->tipoContingencia) ?? $id->tipoContingencia)];
         }
 
         if (!empty($id->motivoContin)) {
-            $rows[] = ['label' => 'Motivo de contingencia', 'value' => (string) $id->motivoContin];
+            $rows[] = ['label' => 'Motivo de Contingencia', 'value' => (string) $id->motivoContin];
         }
 
         if (!empty($id->tipoMoneda) && $id->tipoMoneda !== 'USD') {
@@ -150,31 +287,45 @@ class DtePdfViewModel
         return $rows;
     }
 
+    /** Codigo de generacion, numero de control y sello de recepcion. */
+    public function identificationCodes(): array
+    {
+        return array_slice($this->identification(), 0, 3);
+    }
+
+    /** Modelo de facturacion, tipo de transmision, fecha y hora (y contingencia). */
+    public function identificationDetails(): array
+    {
+        return array_slice($this->identification(), 3);
+    }
+
+    // ------------------------------------------------------------------
+    // Emisor y receptor
+    // ------------------------------------------------------------------
+
     /**
-     * @return array{name: string, tradeName: string|null, rows: array<int, array{label: string, value: string}>}
+     * @return array{title: string, name: string, rows: array<int, array{label: string, value: string}>}
      */
     public function emitter(): array
     {
-        $e = $this->dte->emisor;
+        $e = $this->dte->emisor ?? $this->dte->donatario ?? new \stdClass();
 
         return [
+            'title' => match ($this->dteTypeCode()) {
+                '07' => 'Emisor (Agente de Retención)',
+                '08' => 'Comisionista (Emisor)',
+                '09' => 'Agente Perceptor (Emisor)',
+                '11' => 'Exportador (Emisor)',
+                '15' => 'Emisor (Donatario)',
+                default => 'Emisor',
+            },
             'name' => (string) ($e->nombre ?? ''),
-            'tradeName' => $this->differentFrom($e->nombreComercial ?? null, $e->nombre ?? null),
-            'rows' => $this->filledRows([
-                'NIT' => $e->nit ?? null,
-                'NRC' => $e->nrc ?? null,
-                'Actividad económica' => $this->activity($e),
-                'Dirección' => $this->address($e->direccion ?? null),
-                'Teléfono' => $e->telefono ?? null,
-                'Correo' => $e->correo ?? null,
-                'Régimen' => isset($e->regimen) ? ($this->lookup('regimens', $e->regimen) ?? $e->regimen) : null,
-                'Recinto fiscal' => $e->recintoFiscal ?? null,
-            ]),
+            'rows' => $this->partyRows($e),
         ];
     }
 
     /**
-     * @return array{title: string, name: string, tradeName: string|null, rows: array<int, array{label: string, value: string}>}|null
+     * @return array{title: string, name: string, rows: array<int, array{label: string, value: string}>}|null
      */
     public function receiver(): ?array
     {
@@ -184,101 +335,217 @@ class DtePdfViewModel
             return null;
         }
 
-        $documentLabel = isset($r->tipoDocumento)
-            ? ($this->lookup('doc_client_types', $r->tipoDocumento) ?? 'Documento')
-            : 'NIT';
-
-        $onlyAddress = isset($r->direccion) && $this->onlyAddress();
-
         return [
             'title' => match ($this->dteTypeCode()) {
-                '14' => 'Sujeto excluido',
-                '15' => 'Donante',
+                '07' => 'Receptor (Sujeto de Retención)',
+                '08' => 'Mandante (Receptor)',
+                '09' => 'Afiliado (Receptor)',
+                '14' => 'Receptor (Sujeto Excluido)',
+                '15' => 'Receptor (Donante)',
                 default => 'Receptor',
             },
             'name' => (string) ($r->nombre ?? ''),
-            'tradeName' => $this->differentFrom($r->nombreComercial ?? null, $r->nombre ?? null),
-            'rows' => $this->filledRows([
-                $documentLabel => $r->numDocumento ?? ($r->nit ?? null),
-                'NRC' => $r->nrc ?? null,
-                'Actividad económica' => $this->activity($r),
-                'Dirección' => $onlyAddress ? ($r->direccion->complemento ?? null) : $this->address($r->direccion ?? null),
-                'País' => $r->nombrePais ?? null,
-                'Complemento' => is_string($r->complemento ?? null) ? $r->complemento : null,
-                'Teléfono' => $r->telefono ?? null,
-                'Correo' => $r->correo ?? null,
-                'Título de los bienes' => isset($r->bienTitulo) ? ($this->lookup('property_objects', $r->bienTitulo) ?? $r->bienTitulo) : null,
-            ]),
+            'rows' => $this->partyRows($r, true),
         ];
     }
 
     /**
-     * @return array<int, array{type: string, number: string, date: string}>
-     */
-    public function relatedDocuments(): array
-    {
-        return collect($this->dte->documentoRelacionado ?? [])
-            ->map(fn ($doc) => [
-                'type' => (string) ($this->lookup('dte_types', $doc->tipoDocumento ?? null) ?? ($doc->tipoDocumento ?? '')),
-                'number' => (string) ($doc->numeroDocumento ?? ''),
-                'date' => (string) ($doc->fechaEmision ?? ''),
-            ])
-            ->all();
-    }
-
-    /**
+     * Filas de emisor/receptor con las etiquetas del manual. Solo campos que
+     * el esquema del tipo tiene (clave presente); si vienen vacios se
+     * muestran con guion. El tipo de documento de identificacion es
+     * dinamico (NIT, DUI, Pasaporte...) como pide la nota del manual.
+     *
      * @return array<int, array{label: string, value: string}>
      */
-    public function otherDocuments(): array
+    private function partyRows(object $p, bool $isReceiver = false): array
     {
-        return collect($this->dte->otrosDocumentos ?? [])
-            ->map(fn ($doc) => [
-                'label' => (string) ($doc->descDocumento ?? ($doc->codDocAsociado ?? 'Documento')),
-                'value' => (string) ($doc->detalleDocumento ?? ''),
-            ])
-            ->all();
+        $rows = [];
+        $add = function (string $label, $value) use (&$rows) {
+            $rows[] = ['label' => $label, 'value' => $this->orDash(is_scalar($value) ? (string) $value : null)];
+        };
+        $has = fn (string $key) => property_exists($p, $key);
+
+        if ($has('tipoDocumento')) {
+            $add('Tipo de doc. de identificación', $this->lookup('doc_client_types', $p->tipoDocumento) ?? $p->tipoDocumento);
+            $add('N° de doc. de identificación', $p->numDocumento ?? null);
+        }
+
+        if ($has('nit')) {
+            $add('NIT', $p->nit);
+        }
+
+        if ($has('nrc')) {
+            $add('NRC', $p->nrc);
+        }
+
+        if ($has('codActividad') || $has('descActividad')) {
+            $add('Actividad económica', $this->activity($p));
+        }
+
+        if ($has('codPais') || $has('nombrePais')) {
+            $add($this->dteTypeCode() === '11' ? 'País destino' : 'País', $p->nombrePais ?? ($this->lookup('countries', $p->codPais ?? null) ?? ($p->codPais ?? null)));
+        }
+
+        if ($has('direccion')) {
+            // DTE marcados "solo direccion" (dtes.only_address): sin municipio/departamento
+            $onlyAddress = $isReceiver && is_object($p->direccion) && $this->onlyAddress();
+            $add('Dirección', is_object($p->direccion)
+                ? ($onlyAddress ? ($p->direccion->complemento ?? null) : $this->address($p->direccion))
+                : $p->direccion);
+        } elseif ($has('complemento')) {
+            $add('Dirección', $p->complemento);
+        }
+
+        if ($has('telefono')) {
+            $add('Teléfono', $p->telefono);
+        }
+
+        if ($has('correo')) {
+            $add('Correo electrónico', $p->correo);
+        }
+
+        if ($has('nombreComercial')) {
+            $add('Nombre comercial', $p->nombreComercial);
+        }
+
+        if ($has('tipoEstablecimiento') && $this->dteTypeCode() === '09') {
+            $add('Tipo de establecimiento', $this->lookup('establishment_types', $p->tipoEstablecimiento) ?? $p->tipoEstablecimiento);
+        }
+
+        if ($has('bienTitulo')) {
+            $add('Bienes remitidos a título de', $this->lookup('property_objects', $p->bienTitulo) ?? $p->bienTitulo);
+        }
+
+        // Exportacion (emisor)
+        if ($has('recintoFiscal')) {
+            $add('Recinto fiscal', $p->recintoFiscal);
+        }
+
+        if ($has('tipoItemExpor')) {
+            $add('Tipo de régimen', $this->lookup('item_types', $p->tipoItemExpor) ?? $p->tipoItemExpor);
+        }
+
+        if ($has('regimen')) {
+            $regimen = $p->regimen ? $this->lookup('regimens', $p->regimen) : null;
+            $add('Régimen de exportación', $p->regimen ? trim($p->regimen . ($regimen ? ' - ' . $regimen : '')) : null);
+        }
+
+        return $rows;
     }
 
+    // ------------------------------------------------------------------
+    // Secciones "D": tercero, documentos relacionados, otros documentos
+    // ------------------------------------------------------------------
+
     /**
-     * @return array{nit: string, name: string}|null
+     * Secciones opcionales del tipo de documento. Si el esquema las tiene
+     * pero vienen vacias, rows queda vacio y el diseno muestra el titulo con
+     * un guion (regla "D" del manual).
+     *
+     * @return array<int, array{title: string, columns: array<int, string>, rows: array<int, array<int, string>>}>
      */
-    public function thirdParty(): ?array
+    public function optionalSections(): array
     {
-        $t = $this->dte->ventaTercero ?? null;
+        $sections = [];
 
-        return $t ? ['nit' => (string) ($t->nit ?? ''), 'name' => (string) ($t->nombre ?? '')] : null;
+        if (property_exists($this->dte, 'ventaTercero')) {
+            $t = $this->dte->ventaTercero;
+            $sections[] = [
+                'title' => 'Venta por cuenta de terceros',
+                'columns' => ['NIT', 'Nombre del Tercero'],
+                'rows' => $t ? [[(string) ($t->nit ?? ''), (string) ($t->nombre ?? '')]] : [],
+            ];
+        }
+
+        if (property_exists($this->dte, 'documentoRelacionado')) {
+            $sections[] = [
+                'title' => 'Documentos relacionados',
+                'columns' => ['Tipo de Documento', 'N° de Documento', 'Fecha del Documento'],
+                'rows' => collect($this->dte->documentoRelacionado ?? [])->map(fn ($doc) => [
+                    (string) ($this->lookup('dte_types', $doc->tipoDocumento ?? null) ?? ($doc->tipoDocumento ?? '')),
+                    (string) ($doc->numeroDocumento ?? ''),
+                    (string) ($doc->fechaEmision ?? ''),
+                ])->all(),
+            ];
+        }
+
+        if (property_exists($this->dte, 'otrosDocumentos')) {
+            $sections[] = $this->otherDocumentsSection();
+        }
+
+        return $sections;
     }
 
+    private function otherDocumentsSection(): array
+    {
+        $docs = collect($this->dte->otrosDocumentos ?? []);
+
+        if ($this->dteTypeCode() === '11') {
+            return [
+                'title' => 'Documentos asociados',
+                'columns' => ['Documento asociado', 'Descripción del documento', 'Modo de transporte', 'N° de identificación del transporte', 'N° de identificación del conductor', 'Nombre y apellidos del conductor'],
+                'rows' => $docs->map(fn ($doc) => [
+                    (string) ($this->lookup('other_document_types', $doc->codDocAsociado ?? null) ?? ($doc->codDocAsociado ?? '')),
+                    trim(($doc->descDocumento ?? '') . ' ' . ($doc->detalleDocumento ?? '')),
+                    (string) ($this->lookup('transport_modes', $doc->modoTransp ?? null) ?? ($doc->modoTransp ?? '')),
+                    (string) ($doc->placaTrans ?? ''),
+                    (string) ($doc->numConductor ?? ''),
+                    (string) ($doc->nombreConductor ?? ''),
+                ])->all(),
+            ];
+        }
+
+        return [
+            'title' => 'Otros documentos asociados',
+            'columns' => ['Documento asociado', 'Identificación del documento', 'Descripción'],
+            'rows' => $docs->map(function ($doc) {
+                $detail = $doc->detalleDocumento ?? null;
+
+                // Documento asociado "medico": los datos vienen en un objeto
+                if (!$detail && isset($doc->medico) && is_object($doc->medico)) {
+                    $detail = trim(($doc->medico->nombre ?? '') . ' ' . ($doc->medico->nit ?? $doc->medico->docIdentificacion ?? ''));
+                }
+
+                return [
+                    (string) ($this->lookup('other_document_types', $doc->codDocAsociado ?? null) ?? ($doc->codDocAsociado ?? '')),
+                    (string) ($doc->descDocumento ?? ''),
+                    (string) ($detail ?? ''),
+                ];
+            })->all(),
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // Cuerpo del documento
+    // ------------------------------------------------------------------
+
     /**
+     * Columnas del cuerpo segun el tipo (manual), solo las que el esquema
+     * del documento trae. Todas se muestran aunque valgan 0.
+     *
      * @return array<int, array{key: string, label: string, align: string, wide: bool, numeric: bool}>
      */
     public function itemColumns(): array
     {
         $items = $this->itemRowsSource();
 
-        $columns = [];
-
-        foreach (self::ITEM_COLUMNS as $key => $column) {
-            $values = collect($items)->map(fn ($item) => $item->{$key} ?? null)->filter(fn ($value) => $value !== null && $value !== '');
-
-            if ($values->isEmpty()) {
-                continue;
-            }
-
-            if (($column['hideZero'] ?? false) && $values->every(fn ($value) => (float) $value == 0.0)) {
-                continue;
-            }
-
-            $columns[] = [
+        return collect($this->itemColumnKeys())
+            ->filter(fn ($key) => collect($items)->contains(fn ($item) => is_object($item) && property_exists($item, $key)))
+            ->map(fn ($key) => [
                 'key' => $key,
-                'label' => $column['label'],
-                'align' => $column['align'],
-                'wide' => $column['wide'] ?? false,
-                'numeric' => in_array($column['type'], ['money', 'price'], true),
-            ];
-        }
+                'label' => self::COLUMN_TYPES[$key]['label'],
+                'align' => self::COLUMN_TYPES[$key]['align'],
+                'wide' => self::COLUMN_TYPES[$key]['wide'] ?? false,
+                'numeric' => in_array(self::COLUMN_TYPES[$key]['type'], ['money', 'price'], true),
+            ])
+            ->values()
+            ->all();
+    }
 
-        return $columns;
+    /** Muchas columnas: los disenos reducen la letra del cuerpo. */
+    public function denseItems(): bool
+    {
+        return count($this->itemColumns()) > 11;
     }
 
     /**
@@ -286,19 +553,44 @@ class DtePdfViewModel
      */
     public function itemRows(): array
     {
-        $columns = collect(self::ITEM_COLUMNS);
+        $keys = $this->itemColumnKeys();
 
         return collect($this->itemRowsSource())
-            ->map(function ($item) use ($columns) {
+            ->map(function ($item) use ($keys) {
                 $row = [];
 
-                foreach ($columns as $key => $column) {
-                    $row[$key] = $this->formatItemValue($column['type'], $item->{$key} ?? null);
+                foreach ($keys as $key) {
+                    $row[$key] = $this->formatItemValue(self::COLUMN_TYPES[$key]['type'], $item->{$key} ?? null);
                 }
 
                 return $row;
             })
             ->all();
+    }
+
+    /**
+     * Fila "Suma de Ventas" al pie del cuerpo (totales por columna).
+     *
+     * @return array{label: string, values: array<string, string>}|null
+     */
+    public function itemTotals(): ?array
+    {
+        $summary = $this->dte->resumen ?? null;
+
+        if (!$summary || !in_array($this->dteTypeCode(), self::ITEM_TOTALS_TYPES, true)) {
+            return null;
+        }
+
+        $columns = collect($this->itemColumns())->pluck('key')->all();
+        $values = [];
+
+        foreach (self::ITEM_TOTALS as $column => $field) {
+            if (in_array($column, $columns, true) && property_exists($summary, $field)) {
+                $values[$column] = $this->money($summary->{$field});
+            }
+        }
+
+        return $values ? ['label' => 'Suma de Ventas:', 'values' => $values] : null;
     }
 
     /**
@@ -315,17 +607,25 @@ class DtePdfViewModel
             return [];
         }
 
-        return collect(get_object_vars($body))
-            ->reject(fn ($value) => is_array($value) || is_object($value) || $value === null || $value === '')
-            ->map(fn ($value, $key) => [
-                'label' => ucfirst(trim(preg_replace('/(?<!^)[A-Z]/', ' $0', $key))),
-                'value' => is_numeric($value) && !str_contains((string) $key, 'Fecha') ? $this->money($value) : (string) $value,
-            ])
-            ->values()
-            ->all();
+        $rows = [];
+
+        foreach (self::DCL_BODY as $key => [$label, $type]) {
+            if (property_exists($body, $key)) {
+                $rows[] = ['label' => $label, 'value' => $this->orDash($this->formatItemValue($type, $body->{$key}))];
+            }
+        }
+
+        return $rows;
     }
 
+    // ------------------------------------------------------------------
+    // Resumen y pie
+    // ------------------------------------------------------------------
+
     /**
+     * Filas del resumen (sin el total destacado), con las etiquetas del
+     * manual y aunque valgan 0.
+     *
      * @return array<int, array{label: string, value: string}>
      */
     public function summaryRows(): array
@@ -338,31 +638,35 @@ class DtePdfViewModel
 
         $grandTotalKey = $this->grandTotalKey();
         $rows = [];
+        $seen = [];
 
-        foreach (self::SUMMARY_ROWS as $key => $label) {
+        foreach ($this->summaryDefinition() as $key => $label) {
             if ($key === '@tributos') {
                 foreach ($summary->tributos ?? [] as $tribute) {
-                    $rows[] = ['label' => (string) ($tribute->descripcion ?? $tribute->codigo), 'value' => $this->money($tribute->valor ?? 0)];
+                    $name = $tribute->descripcion ?? ($this->lookup('tributes_types', $tribute->codigo ?? null) ?? ($tribute->codigo ?? ''));
+                    $rows[] = ['label' => (string) $name, 'value' => $this->money($tribute->valor ?? 0)];
                 }
 
                 continue;
             }
 
-            if ($key === $grandTotalKey || !property_exists($summary, $key) || $summary->{$key} === null) {
+            if ($key === $grandTotalKey || !property_exists($summary, $key) || isset($seen[$label])) {
                 continue;
             }
 
-            if ((float) $summary->{$key} == 0.0 && !in_array($key, self::ALWAYS_SHOWN, true)) {
+            // Retencion de renta: fuera del formato sugerido salvo en sujeto
+            // excluido; solo si tiene valor, porque afecta el total.
+            if ($key === 'reteRenta' && $this->dteTypeCode() !== '14' && (float) $summary->reteRenta == 0.0) {
                 continue;
             }
 
-            // En la factura (01) los precios ya incluyen el IVA: totalIva es
-            // informativo, no se suma.
-            if ($key === 'totalIva' && $this->dteTypeCode() === '01') {
-                $label = 'IVA incluido en los precios';
-            }
+            $seen[$label] = true;
+            $rows[] = ['label' => $label, 'value' => $this->money($summary->{$key} ?? 0)];
+        }
 
-            $rows[] = ['label' => $label, 'value' => $this->money($summary->{$key})];
+        // Factura: el IVA va incluido en los precios; se informa aparte
+        if ($this->dteTypeCode() === '01' && isset($summary->totalIva) && (float) $summary->totalIva != 0.0) {
+            $rows[] = ['label' => 'IVA incluido en ventas gravadas', 'value' => $this->money($summary->totalIva)];
         }
 
         return $rows;
@@ -375,17 +679,25 @@ class DtePdfViewModel
     {
         $key = $this->grandTotalKey();
 
-        return $key ? ['label' => self::GRAND_TOTAL_KEYS[$key], 'value' => $this->money($this->dte->resumen->{$key})] : null;
+        return $key ? ['label' => $this->summaryDefinition()[$key], 'value' => $this->money($this->dte->resumen->{$key})] : null;
     }
 
-    public function amountInWords(): ?string
+    public function amountInWordsLabel(): string
+    {
+        return $this->dteTypeCode() === '07' ? 'Valor en Letras IVA retenido' : 'Valor en Letras';
+    }
+
+    public function amountInWords(): string
     {
         $summary = $this->dte->resumen ?? $this->dte->cuerpoDocumento ?? null;
 
-        return is_object($summary) ? ($summary->totalLetras ?? $summary->totalIVAretenidoLetras ?? null) : null;
+        return $this->orDash(is_object($summary) ? ($summary->totalLetras ?? $summary->totalIVAretenidoLetras ?? null) : null);
     }
 
     /**
+     * Condicion de la operacion e INCOTERMS (exportacion), mas datos de pago
+     * electronico/retencion cuando vienen.
+     *
      * @return array<int, array{label: string, value: string}>
      */
     public function conditions(): array
@@ -396,12 +708,25 @@ class DtePdfViewModel
             return [];
         }
 
-        return $this->filledRows([
-            'Condición de la operación' => isset($summary->condicionOperacion) ? $this->lookup('operation_conditions', $summary->condicionOperacion) : null,
-            'Incoterm' => isset($summary->codIncoterms) ? trim(($summary->codIncoterms ?? '') . ' ' . ($summary->descIncoterms ?? '')) : null,
-            'Pago electrónico' => $summary->numPagoElectronico ?? null,
-            'Retención MH' => $summary->codigoRetencionMH ?? null,
-        ]);
+        $rows = [];
+
+        if (property_exists($summary, 'condicionOperacion')) {
+            $rows[] = ['label' => 'Condición de la Operación', 'value' => $this->orDash($this->lookup('operation_conditions', $summary->condicionOperacion))];
+        }
+
+        if (property_exists($summary, 'codIncoterms') || property_exists($summary, 'descIncoterms')) {
+            $rows[] = ['label' => 'Descripción INCOTERMS', 'value' => $this->orDash(trim(($summary->codIncoterms ?? '') . ' ' . ($summary->descIncoterms ?? '')))];
+        }
+
+        if (!empty($summary->numPagoElectronico)) {
+            $rows[] = ['label' => 'N° de pago electrónico', 'value' => (string) $summary->numPagoElectronico];
+        }
+
+        if (!empty($summary->codigoRetencionMH)) {
+            $rows[] = ['label' => 'Código de retención', 'value' => (string) $summary->codigoRetencionMH];
+        }
+
+        return $rows;
     }
 
     /**
@@ -421,11 +746,14 @@ class DtePdfViewModel
             ->all();
     }
 
-    public function observations(): ?string
+    /** Siempre presente en el formato del manual; guion si no hay. */
+    public function observations(): string
     {
-        $value = $this->dte->resumen->observaciones ?? ($this->dte->cuerpoDocumento->observaciones ?? null);
+        $value = $this->dte->resumen->observaciones
+            ?? ($this->dte->cuerpoDocumento->observaciones ?? null)
+            ?? ($this->dte->extension->observaciones ?? null);
 
-        return is_string($value) && trim($value) !== '' ? $value : null;
+        return is_string($value) && trim($value) !== '' ? $value : self::DASH;
     }
 
     /**
@@ -439,13 +767,19 @@ class DtePdfViewModel
             return [];
         }
 
+        if ($this->dteTypeCode() === '09') {
+            return [
+                ['label' => 'Nombre del Responsable de la liquidación', 'value' => $this->orDash($ext->nombEntrega ?? null)],
+                ['label' => 'Doc. de identificación', 'value' => $this->orDash($ext->docuEntrega ?? null)],
+            ];
+        }
+
         return $this->filledRows([
-            'Entrega' => $ext->nombEntrega ?? null,
-            'Documento de quien entrega' => $ext->docuEntrega ?? null,
-            'Recibe' => $ext->nombRecibe ?? null,
-            'Documento de quien recibe' => $ext->docuRecibe ?? null,
+            'Responsable de emitir' => $ext->nombEntrega ?? null,
+            'Doc. de identificación' => $ext->docuEntrega ?? null,
+            'Responsable de recibir' => $ext->nombRecibe ?? null,
+            'Doc. de identificación del receptor' => $ext->docuRecibe ?? null,
             'Placa del vehículo' => $ext->placaVehiculo ?? null,
-            'Observaciones' => $ext->observaciones ?? null,
         ]);
     }
 
@@ -458,6 +792,10 @@ class DtePdfViewModel
             ->map(fn ($item) => ['label' => (string) ($item->etiqueta ?? $item->campo ?? ''), 'value' => (string) ($item->valor ?? '')])
             ->all();
     }
+
+    // ------------------------------------------------------------------
+    // QR y logo
+    // ------------------------------------------------------------------
 
     /**
      * URL de consulta publica de Hacienda, con el ambiente del propio DTE
@@ -504,6 +842,45 @@ class DtePdfViewModel
         return null;
     }
 
+    // ------------------------------------------------------------------
+    // Internos
+    // ------------------------------------------------------------------
+
+    /**
+     * Las notas de credito/debito tienen otro formato cuando ajustan un
+     * comprobante de retencion (07) en lugar de un CCF.
+     */
+    private function variant(): string
+    {
+        $type = $this->dteTypeCode();
+
+        if (in_array($type, ['05', '06'], true)) {
+            $adjustsRetention = collect($this->dte->documentoRelacionado ?? [])
+                ->contains(fn ($doc) => ($doc->tipoDocumento ?? null) === '07');
+
+            if ($adjustsRetention) {
+                return $type . '-07';
+            }
+        }
+
+        return $type;
+    }
+
+    private function itemColumnKeys(): array
+    {
+        return self::COLUMNS_BY_TYPE[$this->variant()]
+            ?? self::COLUMNS_BY_TYPE[$this->dteTypeCode()]
+            ?? self::COLUMNS_BY_TYPE['01'];
+    }
+
+    private function summaryDefinition(): array
+    {
+        // La nota de debito usa el mismo resumen que la de credito
+        $variant = preg_replace('/^06/', '05', $this->variant());
+
+        return self::SUMMARY_BY_TYPE[$variant] ?? self::SUMMARY_BY_TYPE['03'];
+    }
+
     private function itemRowsSource(): array
     {
         $body = $this->dte->cuerpoDocumento ?? [];
@@ -511,6 +888,7 @@ class DtePdfViewModel
         return is_array($body) ? $body : [];
     }
 
+    /** El ultimo campo de la definicion del resumen que exista en el JSON. */
     private function grandTotalKey(): ?string
     {
         $summary = $this->dte->resumen ?? null;
@@ -519,8 +897,8 @@ class DtePdfViewModel
             return null;
         }
 
-        foreach (array_keys(self::GRAND_TOTAL_KEYS) as $key) {
-            if (property_exists($summary, $key) && $summary->{$key} !== null) {
+        foreach (array_reverse(array_keys($this->summaryDefinition())) as $key) {
+            if ($key !== '@tributos' && property_exists($summary, $key) && $summary->{$key} !== null) {
                 return $key;
             }
         }
@@ -541,6 +919,7 @@ class DtePdfViewModel
             'int' => (string) (int) $value,
             'unit' => (string) ($this->lookup(Efac::measurementUnitTable(), $value) ?? $value),
             'dteType' => (string) ($this->lookup('dte_types', $value) ?? $value),
+            'generation' => (string) ($this->lookup('generation_types', $value) ?? $value),
             default => (string) $value,
         };
     }
@@ -601,7 +980,7 @@ class DtePdfViewModel
     private function onlyAddress(): bool
     {
         try {
-            return (bool) ExternalService::getAddressDte($this->dte->identificacion->codigoGeneracion);
+            return (bool) \Exactum\Efac\Models\Document\Dte::where('generate_code', $this->generationCode())->value('only_address');
         } catch (\Throwable) {
             return false;
         }
@@ -620,9 +999,9 @@ class DtePdfViewModel
         }
     }
 
-    private function differentFrom(?string $value, ?string $other): ?string
+    private function orDash(?string $value): string
     {
-        return $value && mb_strtolower(trim($value)) !== mb_strtolower(trim((string) $other)) ? $value : null;
+        return $value === null || trim($value) === '' ? self::DASH : $value;
     }
 
     /**

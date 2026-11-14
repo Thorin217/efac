@@ -4,40 +4,61 @@ namespace Exactum\Efac\Pdf;
 
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
-use Exactum\Efac\Enums\BladeTemplateEnum;
-use Illuminate\Support\Facades\Storage;
 
 /**
- * Arma el PDF de un DTE a partir de su JSON: con el diseno elegido (ver
- * DtePdfDesign) o, si no hay ninguno, con la plantilla clasica del tipo de
- * documento (pdfs.standar_template, pdfs.fsee_template, ...).
+ * Arma el PDF (representacion grafica) de un DTE a partir de su JSON con el
+ * diseno elegido; sin diseno, el clasico. Todos los disenos cumplen el
+ * contenido del Manual Funcional (ver DtePdfViewModel).
+ *
+ * Las plantillas originales por tipo (pdfs.standar_template, etc.) ya no se
+ * usan: no mostraban las secciones/campos que pide el manual.
  */
 class DtePdfRenderer
 {
     /**
      * @param  object  $dte  JSON del DTE ya decodificado
-     * @param  string|false|null  $sealReception  sello de recepcion (solo el codigo)
+     * @param  string|false|null  $sealReception  sello de recepcion (o la respuesta JSON de Hacienda)
      * @param  string|null  $photoEntity  logo de la entidad tal como esta en entities.photo
-     * @param  string|null  $legacyTemplate  plantilla clasica (BladeTemplateEnum) a usar si no hay diseno
      */
-    public static function make(object $dte, string|false|null $sealReception, ?string $photoEntity, ?DtePdfDesign $design = null, ?string $legacyTemplate = null): DomPdf
+    public static function make(object $dte, string|false|null $sealReception, ?string $photoEntity, ?DtePdfDesign $design = null): DomPdf
     {
-        $sealReception = self::normalizeSeal($sealReception);
+        $design ??= DtePdfDesign::default();
 
-        if ($design && view()->exists($design->view())) {
-            $pdf = Pdf::loadView($design->view(), [
-                'vm' => new DtePdfViewModel($dte, $sealReception, $photoEntity),
-            ]);
-        } else {
-            $pdf = Pdf::loadView('efac::' . ($legacyTemplate ?? BladeTemplateEnum::StandarTemplate->value), [
-                'dte' => $dte,
-                'sealReception' => $sealReception,
-                'photoEntity' => Storage::url($photoEntity),
-            ]);
-        }
-
-        return $pdf->setPaper('letter', 'portrait')
+        $pdf = Pdf::loadView($design->view(), [
+            'vm' => new DtePdfViewModel($dte, self::normalizeSeal($sealReception), $photoEntity),
+        ])
+            ->setPaper('letter', 'portrait')
             ->setOption('isFontSubsettingEnabled', true);
+
+        self::numberPages($pdf, $design);
+
+        return $pdf;
+    }
+
+    /**
+     * "Pagina X de Y" (el manual lo incluye en todos los formatos). CSS
+     * counter(pages) no funciona en dompdf: se escribe en el canvas despues
+     * de renderizar, cuando ya se conoce el total.
+     */
+    private static function numberPages(DomPdf $pdf, DtePdfDesign $design): void
+    {
+        $pdf->render();
+
+        $dompdf = $pdf->getDomPDF();
+        $canvas = $dompdf->getCanvas();
+        $font = $dompdf->getFontMetrics()->getFont($design->pageNumberFont());
+        $size = 7;
+        $text = 'Página {PAGE_NUM} de {PAGE_COUNT}';
+        $width = $dompdf->getFontMetrics()->getTextWidth('Página 00 de 00', $font, $size);
+
+        $canvas->page_text(
+            $canvas->get_width() - $design->pageNumberMarginRight() - $width,
+            $canvas->get_height() - 26,
+            $text,
+            $font,
+            $size,
+            [0.35, 0.4, 0.45],
+        );
     }
 
     /**

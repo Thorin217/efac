@@ -84,7 +84,6 @@ class MakePdfJob implements ShouldQueue
             $stringSealReception,
             $this->photoEntity,
             Efac::pdfDesignFor($this->nitEmitter, $dte),
-            $this->bladeTemplate,
         )->save($pdfPath);
 
         umask($oldmask);
