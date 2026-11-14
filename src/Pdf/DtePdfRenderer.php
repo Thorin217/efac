@@ -19,13 +19,15 @@ class DtePdfRenderer
      * @param  object  $dte  JSON del DTE ya decodificado
      * @param  string|false|null  $sealReception  sello de recepcion (o la respuesta JSON de Hacienda)
      * @param  string|null  $photoEntity  logo de la entidad tal como esta en entities.photo
+     * @param  string|null  $color  color base "#rrggbb" elegido por el equipo (null = el del diseno)
      */
-    public static function make(object $dte, string|false|null $sealReception, ?string $photoEntity, ?DtePdfDesign $design = null): DomPdf
+    public static function make(object $dte, string|false|null $sealReception, ?string $photoEntity, ?DtePdfDesign $design = null, ?string $color = null): DomPdf
     {
         $design ??= DtePdfDesign::default();
 
         $pdf = Pdf::loadView($design->view(), [
             'vm' => new DtePdfViewModel($dte, self::normalizeSeal($sealReception), $photoEntity),
+            'theme' => new DtePdfTheme($color, $design->defaultColor()),
         ])
             ->setPaper('letter', 'portrait')
             ->setOption('isFontSubsettingEnabled', true);

@@ -1,4 +1,4 @@
-@php /** @var \Exactum\Efac\Pdf\DtePdfViewModel $vm */ $logo = $vm->logoPath(); @endphp
+@php /** @var \Exactum\Efac\Pdf\DtePdfViewModel $vm */ $logo = $vm->logoPath(); $radius = 3; @endphp
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -10,24 +10,24 @@
         @include('efac::pdfs.designs.partials.base')
         .mono { font-size: 6.2px; }
         .kv td { padding: 0.4px 0; }
-        .lbl { font-weight: bold; text-transform: uppercase; font-size: 6.2px; }
+        .lbl { font-weight: bold; text-transform: uppercase; font-size: 6.2px; color: {{ $theme->accent() }}; }
 
-        .sec { margin-top: 4px; border-top: 1px solid #000; }
-        .sec-title { font-weight: bold; font-size: 6.2px; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 0 1px; }
-        .sec-body { padding: 0 0 2px; }
+        .sec { margin-top: 4px; border: 0.6px solid {{ $theme->tint(0.5) }}; }
+        .sec-title { font-weight: bold; font-size: 6.2px; text-transform: uppercase; letter-spacing: 0.4px; padding: 1.5px 4px; color: {{ $theme->accent() }}; border-bottom: 0.6px solid {{ $theme->tint(0.5) }}; }
+        .sec-empty .sec-title { border-bottom: 0; }
+        .sec-body { padding: 2px 4px; }
         .party-name { font-weight: bold; }
 
         .items { margin-top: 5px; }
-        .items th { font-size: 5.8px; padding: 2px; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+        .items th { font-size: 5.8px; padding: 2px; background: {{ $theme->tint(0.88) }}; color: {{ $theme->accent() }}; border-top: 0.8px solid {{ $theme->primary }}; border-bottom: 0.8px solid {{ $theme->primary }}; }
         .items td { padding: 1.4px 2px; border-bottom: 0.3px dotted #777; }
-        .items tr.sum td { font-weight: bold; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+        .items tr.sum td { font-weight: bold; border-top: 0.8px solid {{ $theme->primary }}; border-bottom: 0.8px solid {{ $theme->primary }}; }
         .items.dense th { font-size: 5.2px; padding: 2px 1px; }
         .items.dense td { font-size: 5.8px; padding: 1.4px 1px; }
 
-        .totals-box { border-top: 1px solid #000; }
-        .totals-box .totals td { padding: 0.8px 0; }
-        .grand td { border-top: 1.2px solid #000; border-bottom: 1.2px solid #000; font-weight: bold; font-size: 8.5px; padding: 2.5px 0 !important; }
-        .small-table th { font-size: 5.8px; padding: 1px 2px; border-bottom: 0.5px solid #000; }
+        .totals-box .totals td { padding: 0.8px 4px; }
+        .grand td { background: {{ $theme->primary }}; color: {{ $theme->onPrimary() }}; font-weight: bold; font-size: 8.5px; padding: 2.5px 4px !important; }
+        .small-table th { font-size: 5.8px; padding: 1px 2px; border-bottom: 0.5px solid {{ $theme->primary }}; }
         .small-table td { padding: 1px 2px; }
         .test-banner { border: 1px solid #000; }
         .bottom { margin-top: 5px; }

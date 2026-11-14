@@ -78,6 +78,28 @@ class Efac
             : \Exactum\Efac\Pdf\DtePdfDesign::tryFrom((string) $design);
     }
 
+    protected static ?\Closure $pdfColorResolver = null;
+
+    /**
+     * Color base del PDF por emisor: fn (string $nitEmitter, ?object $dte): ?string
+     * (hex "#rrggbb"; null = el color propio del diseno).
+     */
+    public static function resolvePdfColorUsing(?callable $resolver)
+    {
+        static::$pdfColorResolver = $resolver ? \Closure::fromCallable($resolver) : null;
+    }
+
+    public static function pdfColorFor(?string $nitEmitter, ?object $dte = null): ?string
+    {
+        if (!static::$pdfColorResolver || !$nitEmitter) {
+            return null;
+        }
+
+        $color = (static::$pdfColorResolver)($nitEmitter, $dte);
+
+        return \Exactum\Efac\Pdf\DtePdfTheme::isValid($color) ? $color : null;
+    }
+
     public static function measurementUnitTable()
     {
         return static::$measurementUnitTable;

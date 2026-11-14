@@ -39,6 +39,17 @@ enum DtePdfDesign: string
         };
     }
 
+    /** Color base propio del diseno (el equipo puede cambiarlo). */
+    public function defaultColor(): string
+    {
+        return match ($this) {
+            self::Clasico => '#8eaacc',
+            self::Ejecutivo => '#1f3a5f',
+            self::Moderno => '#0f766e',
+            self::Compacto => '#000000',
+        };
+    }
+
     public function view(): string
     {
         return 'efac::pdfs.designs.' . $this->value;
