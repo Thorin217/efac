@@ -2,7 +2,9 @@
 
 namespace Exactum\Efac\Jobs\Document;
 
+use Exactum\Efac\Efac;
 use Exactum\Efac\Enums\BladeTemplateEnum;
+use Exactum\Efac\Pdf\DtePdfRenderer;
 use Illuminate\Bus\Queueable;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -75,12 +77,15 @@ class MakePdfJob implements ShouldQueue
         }
 
         $stringSealReception = $this->sealReception ? json_decode($this->sealReception)->selloRecibido : false;
-        Pdf::loadView('efac::' . $this->bladeTemplate, [
-            'dte' => json_decode($this->dteJson),
-            'sealReception' => $stringSealReception,
-            'photoEntity' => Storage::url($this->photoEntity),
-        ])->setPaper('letter', 'portrait')
-            ->save($pdfPath);
+        $dte = json_decode($this->dteJson);
+
+        DtePdfRenderer::make(
+            $dte,
+            $stringSealReception,
+            $this->photoEntity,
+            Efac::pdfDesignFor($this->nitEmitter, $dte),
+            $this->bladeTemplate,
+        )->save($pdfPath);
 
         umask($oldmask);
     }

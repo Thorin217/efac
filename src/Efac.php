@@ -51,6 +51,33 @@ class Efac
         return new static;
     }
 
+    /**
+     * Resuelve el diseno de PDF (Pdf\DtePdfDesign) de un emisor. Recibe el
+     * NIT del emisor y el JSON del DTE; devuelve un DtePdfDesign, su valor
+     * ('ejecutivo', 'moderno', 'compacto') o null para la plantilla clasica.
+     */
+    protected static ?\Closure $pdfDesignResolver = null;
+
+    public static function resolvePdfDesignUsing(?callable $resolver)
+    {
+        static::$pdfDesignResolver = $resolver ? \Closure::fromCallable($resolver) : null;
+
+        return new static;
+    }
+
+    public static function pdfDesignFor(?string $nitEmitter, ?object $dte = null): ?\Exactum\Efac\Pdf\DtePdfDesign
+    {
+        if (!static::$pdfDesignResolver || !$nitEmitter) {
+            return null;
+        }
+
+        $design = (static::$pdfDesignResolver)($nitEmitter, $dte);
+
+        return $design instanceof \Exactum\Efac\Pdf\DtePdfDesign
+            ? $design
+            : \Exactum\Efac\Pdf\DtePdfDesign::tryFrom((string) $design);
+    }
+
     public static function measurementUnitTable()
     {
         return static::$measurementUnitTable;
