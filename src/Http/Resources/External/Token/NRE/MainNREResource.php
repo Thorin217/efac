@@ -20,7 +20,7 @@ class MainNREResource extends JsonResource
      */
     public function toArray($request)
     {
-        return [
+        $document = [
             'identificacion' => IdentificacionResource::make($this->resource),
             'documentoRelacionado' => null, #IN PROGRESS
             'emisor' => EmisorResource::make($this->resource),
@@ -33,5 +33,14 @@ class MainNREResource extends JsonResource
             'extension' => null, #IN PROGRESS
             'apendice' => count($this->resource->appendices) !== 0 ? ApendiceResource::collection($this->resource->appendices) : null,
         ];
+
+        // fe-nr-v4.json (normativa DTE 2.0) ya no admite "extension" -- con
+        // el campo presente Hacienda rechaza la NR ("Campo extension no esta
+        // permitido en #"). La v3 si lo exige.
+        if ((int) $this->resource->dteType->last_version >= 4) {
+            unset($document['extension']);
+        }
+
+        return $document;
     }
 }

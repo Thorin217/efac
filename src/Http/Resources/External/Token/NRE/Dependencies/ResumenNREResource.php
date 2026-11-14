@@ -20,7 +20,7 @@ class ResumenNREResource extends JsonResource
             $summaryTribute = $this->resource->summary->createSummaryTributesArray();
         }
 
-        return  [
+        $summary = [
             'totalNoSuj' => (float) $this->resource->summary->total_no_subject,
             'totalExenta' => (float) $this->resource->summary->total_exempt,
             'totalGravada' => (float) $this->resource->summary->total,
@@ -35,5 +35,13 @@ class ResumenNREResource extends JsonResource
             'montoTotalOperacion' => (float) $this->resource->summary->mount_total_operation,
             'totalLetras' => createLetters($this->resource->summary->mount_total_operation),
         ];
+
+        // fe-nr-v4.json exige resumen.observaciones (puede ser null); la v3
+        // no lo tiene.
+        if ((int) $this->resource->dteType->last_version >= 4) {
+            $summary['observaciones'] = $this->resource->summary->observations ?? null;
+        }
+
+        return $summary;
     }
 }
