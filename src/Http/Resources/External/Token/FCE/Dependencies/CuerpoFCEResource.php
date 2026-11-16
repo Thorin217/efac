@@ -44,7 +44,7 @@ class CuerpoFCEResource extends JsonResource
             'tipoItem' => $this->resource->productService->itemType->goes_id,
             'cantidad' => (float) $this->resource->quantity,
             'numeroDocumento' => null, #TODO:
-            'codigo' => $this->resource->productService->code,
+            'codigo' => $this->resource->productService->sku,
             'codTributo' => null, #TODO:
             'uniMedida' => (int) $this->resource->productService->measurementUnit->goes_id,
             'descripcion' => $this->resource->description,

@@ -32,7 +32,7 @@ class CuerpoCCFResource extends JsonResource
             'numItem' => $this->index,
             'tipoItem' => $this->resource->productService->itemType->goes_id,
             'numeroDocumento' => null, // TODO: complete this case
-            'codigo' => $this->resource->productService->code,
+            'codigo' => $this->resource->productService->sku,
             'codTributo' => null, // TODO: complete this case
             'descripcion' => $this->resource->description,
             'cantidad' => (float) $this->resource->quantity,

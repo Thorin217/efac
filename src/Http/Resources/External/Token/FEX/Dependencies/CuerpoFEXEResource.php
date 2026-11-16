@@ -26,7 +26,7 @@ class CuerpoFEXEResource extends JsonResource
             'tipoItem' => $this->resource->productService->itemType->goes_id,
             'numeroDocumento' => null,
             'cantidad' => (float) $this->resource->quantity,
-            'codigo' => $this->resource->productService->code,
+            'codigo' => $this->resource->productService->sku,
             'codTributo' => null,
             'uniMedida' => (int) $this->resource->productService->measurementUnit->goes_id,
             'descripcion' => $this->resource->description,

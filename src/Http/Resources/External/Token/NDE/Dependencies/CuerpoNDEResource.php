@@ -36,7 +36,7 @@ class CuerpoNDEResource extends JsonResource
             'numeroDocumento' => $this->documentNumber,
             'descripcion' => $this->resource->description,
             'cantidad' => (float) $this->resource->quantity,
-            'codigo' => $this->resource->productService->code,
+            'codigo' => $this->resource->productService->sku,
             'codTributo' => null, #TODO:
             'uniMedida' => (int) $this->resource->productService->measurementUnit->goes_id,
             'precioUni' => (float) $this->resource->unit_price,

@@ -25,7 +25,7 @@ class CuerpoFSEEResource extends JsonResource
         return [
             'numItem' => $this->index,
             'tipoItem' => $this->resource->productService->itemType->goes_id,
-            'codigo' => $this->resource->productService->code,
+            'codigo' => $this->resource->productService->sku,
             'descripcion' => $this->resource->description,
             'cantidad' => (float) $this->resource->quantity,
             'uniMedida' => (int) $this->resource->productService->measurementUnit->goes_id,

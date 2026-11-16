@@ -26,7 +26,7 @@ class CuerpoCDEResource extends JsonResource
             'numItem' => $this->index,
             'tipoDonacion' => $this->resource->productService->itemType->donationType->goes_id,
             'cantidad' => (float) $this->resource->quantity,
-            'codigo' => $this->resource->productService->code,
+            'codigo' => $this->resource->productService->sku,
             'uniMedida' => (int) $this->resource->productService->measurementUnit->goes_id,
             'descripcion' => $this->resource->description,
             'depreciacion' => (float) $this->resource->discount,
