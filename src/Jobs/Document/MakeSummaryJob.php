@@ -163,11 +163,18 @@ class MakeSummaryJob implements ShouldQueue
 
     private function createPaymentIfRequested(float $totalPayable): void
     {
-        if (empty($this->discounts['payment_type_id'])) {
+        $isCredit = (string) $this->dte->operationCondition->goes_id === '2';
+
+        // Pago mixto (contado): resumen.pagos admite n formas de pago, cada una
+        // con su codigo y montoPago. A credito se mantiene un solo pago con
+        // plazo/periodo.
+        if (!$isCredit && $this->createMixedPayments($totalPayable)) {
             return;
         }
 
-        $isCredit = (string) $this->dte->operationCondition->goes_id === '2';
+        if (empty($this->discounts['payment_type_id'])) {
+            return;
+        }
 
         $termId = null;
         $period = null;
@@ -183,7 +190,9 @@ class MakeSummaryJob implements ShouldQueue
             }
         }
 
-        $this->dte->payments()->updateOrCreate(
+        // Pago unico: si el resumen se recalcula y antes era mixto, se
+        // eliminan los demas pagos (si no, la suma ya no cuadraria con totalPagar).
+        $payment = $this->dte->payments()->updateOrCreate(
             [],
             [
                 'payment_type_id' => $this->discounts['payment_type_id'],
@@ -196,5 +205,56 @@ class MakeSummaryJob implements ShouldQueue
                 'period'          => $period,
             ]
         );
+
+        $this->dte->payments()->whereKeyNot($payment->getKey())->delete();
+    }
+
+    /**
+     * Crea un pago por cada elemento de `payments` ([payment_type_id, mount,
+     * reference]). La suma de montoPago debe ser igual a totalPagar o Hacienda
+     * rechaza/observa el DTE: la diferencia de redondeo (centavos) la absorbe
+     * el pago de mayor monto.
+     *
+     * @return bool true si se registraron los pagos mixtos
+     */
+    private function createMixedPayments(float $totalPayable): bool
+    {
+        $payments = collect($this->discounts['payments'] ?? [])
+            ->filter(fn ($payment) => !empty($payment['payment_type_id']) && (float) ($payment['mount'] ?? 0) > 0)
+            ->map(fn ($payment) => [
+                'payment_type_id' => $payment['payment_type_id'],
+                'mount' => round((float) $payment['mount'], 2),
+                'reference' => $payment['reference'] ?? null,
+            ])
+            ->values();
+
+        if ($payments->count() < 2) {
+            return false;
+        }
+
+        $total = round($totalPayable, 2);
+        $difference = round($total - $payments->sum('mount'), 2);
+
+        // Mas de un centavo por pago de diferencia ya no es redondeo: los
+        // montos no corresponden al documento, mejor un solo pago por el total.
+        if (abs($difference) > 0.01 * $payments->count()) {
+            return false;
+        }
+
+        $largest = $payments->sortByDesc('mount')->keys()->first();
+        $payments = $payments->all();
+        $payments[$largest]['mount'] = round($payments[$largest]['mount'] + $difference, 2);
+
+        $this->dte->payments()->delete();
+
+        foreach ($payments as $payment) {
+            $this->dte->payments()->create([
+                ...$payment,
+                'term_id' => null,
+                'period' => null,
+            ]);
+        }
+
+        return true;
     }
 }
