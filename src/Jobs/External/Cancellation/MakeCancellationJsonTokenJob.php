@@ -82,7 +82,7 @@ class MakeCancellationJsonTokenJob implements ShouldQueue
             $emitter->signerPasswordFor($ambiente),
             $emitter->apiPasswordFor($ambiente),
             $objectForToken,
-            JsonSchemaFileNameEnum::CANCELLATION,
+            JsonSchemaFileNameEnum::cancellation(),
             $ambiente,
         );
 

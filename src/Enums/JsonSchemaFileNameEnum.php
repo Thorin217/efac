@@ -58,4 +58,15 @@ enum JsonSchemaFileNameEnum: string
             default => self::FCE,
         };
     }
+
+    /**
+     * Schema del evento de invalidacion segun config('efac.cancellation_version'):
+     * v3 (Normativa DTE 2.0, obligatoria desde 2026-12-01) o v2 (anterior).
+     */
+    public static function cancellation(?int $version = null): self
+    {
+        return ($version ?? (int) config('efac.cancellation_version')) >= 3
+            ? self::CANCELLATION_V3
+            : self::CANCELLATION;
+    }
 }

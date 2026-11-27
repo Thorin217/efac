@@ -13,7 +13,7 @@ return [
 
     'url_api_test' => env('API_URL_TEST', 'https://apitest.dtes.mh.gob.sv/'),
 
-    'cancellation_version' => (int) env('CANCELLATION_VERSION', 2),
+    'cancellation_version' => (int) env('CANCELLATION_VERSION', 3),
 
     'contingency_version' => (int) env('CONTINGENCY_VERSION', 3),
 

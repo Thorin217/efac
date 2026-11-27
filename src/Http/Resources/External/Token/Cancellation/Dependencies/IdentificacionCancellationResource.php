@@ -28,16 +28,29 @@ class IdentificacionCancellationResource extends JsonResource
 
         $laterDateAllowed = in_array($dte->dteType->goes_id, self::LATER_DATE_ALLOWED, true);
 
-        return [
-            'version' => config('efac.cancellation_version'),
+        $version = (int) config('efac.cancellation_version');
+        $fecha = $laterDateAllowed ? $this->resource->getGenerateDate() : $dte->getGenerateDate();
+        $hora = $laterDateAllowed ? $this->resource->getGenerateHour() : $dte->getGenerateHour();
+
+        $base = [
+            'version' => $version,
             'ambiente' => $dte->ambiente ?? config('efac.external_env'),
             'codigoGeneracion' => $this->resource->generate_code,
-            'fecAnula' => $laterDateAllowed
-                ? $this->resource->getGenerateDate()
-                : $dte->getGenerateDate(),
-            'horAnula' => $laterDateAllowed
-                ? $this->resource->getGenerateHour()
-                : $dte->getGenerateHour(),
+        ];
+
+        // v3 (Normativa DTE 2.0): fecAnula/horAnula pasan a fecEmi/horEmi y se
+        // agrega "fusion" (NIT del contribuyente fusionado; null si no aplica).
+        if ($version >= 3) {
+            return $base + [
+                'fecEmi' => $fecha,
+                'horEmi' => $hora,
+                'fusion' => null,
+            ];
+        }
+
+        return $base + [
+            'fecAnula' => $fecha,
+            'horAnula' => $hora,
         ];
     }
 }

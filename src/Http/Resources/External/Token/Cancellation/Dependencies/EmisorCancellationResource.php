@@ -14,17 +14,30 @@ class EmisorCancellationResource extends JsonResource
      */
     public function toArray($request)
     {
-        return [
-            'nit' => $this->resource->salePoint->subsidiary->emitterEntity->entity->docClientTypes()->where('default', true)->first()->pivot->value,
-            'nombre' => $this->resource->salePoint->subsidiary->emitterEntity->entity->name,
-            'tipoEstablecimiento' => $this->resource->salePoint->subsidiary->establishmentType->goes_id,
-            'nomEstablecimiento' => $this->resource->salePoint->subsidiary->name,
-            'codEstableMH' => $this->resource->salePoint->subsidiary->goes_id,
-            'codEstable' => $this->resource->salePoint->subsidiary->code,
+        $subsidiary = $this->resource->salePoint->subsidiary;
+        $entity = $subsidiary->emitterEntity->entity;
+
+        $data = [
+            'nit' => $entity->docClientTypes()->where('default', true)->first()->pivot->value,
+            'nombre' => $entity->name,
+            'tipoEstablecimiento' => $subsidiary->establishmentType->goes_id,
+            'nomEstablecimiento' => $subsidiary->name,
+            'codEstableMH' => $subsidiary->goes_id,
+            'codEstable' => $subsidiary->code,
             'codPuntoVentaMH' => $this->resource->salePoint->goes_id,
             'codPuntoVenta' => $this->resource->salePoint->code,
-            'telefono' => $this->resource->salePoint->subsidiary->emitterEntity->entity->phones->first()->value ?: null,
-            'correo' => $this->resource->salePoint->subsidiary->emitterEntity->entity->email,
+            'telefono' => $entity->phones->first()?->value ?: null,
+            'correo' => $entity->email,
         ];
+
+        // v3 (Normativa DTE 2.0): el emisor ya no lleva tipo ni nombre de
+        // establecimiento.
+        if ((int) config('efac.cancellation_version') >= 3) {
+            unset($data['tipoEstablecimiento'], $data['nomEstablecimiento']);
+            $data['nombre'] = mb_substr((string) $data['nombre'], 0, 250);
+            $data['telefono'] = $data['telefono'] === null ? null : mb_substr((string) $data['telefono'], 0, 30);
+        }
+
+        return $data;
     }
 }

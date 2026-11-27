@@ -19,7 +19,9 @@ class MotivoCancellationResource extends JsonResource
 
         return [
             'tipoAnulacion' => $this->resource->cancellationType->goes_id,
-            'motivoAnulacion' => $this->resource->description,
+            'motivoAnulacion' => (int) config('efac.cancellation_version') >= 3 && $this->resource->description !== null
+                ? mb_substr((string) $this->resource->description, 0, 200) // v3: maximo 200
+                : $this->resource->description,
 
             'nombreResponsable' => $this->resource->dte->salePoint->subsidiary->emitterEntity->entity->name,
             'tipDocResponsable' => ExternalService::getDefaultGoesIdByExternalModel('doc_client_types'),
