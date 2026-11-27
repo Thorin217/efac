@@ -15,7 +15,7 @@ return [
 
     'cancellation_version' => (int) env('CANCELLATION_VERSION', 3),
 
-    'contingency_version' => (int) env('CONTINGENCY_VERSION', 3),
+    'contingency_version' => (int) env('CONTINGENCY_VERSION', 4),
 
     'external_env' => (string) env('DESTINATION_ENV', '01'),
 ];

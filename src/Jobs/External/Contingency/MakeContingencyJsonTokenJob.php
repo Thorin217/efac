@@ -68,7 +68,7 @@ class MakeContingencyJsonTokenJob implements ShouldQueue
             $emitter->signerPasswordFor($ambiente),
             $emitter->apiPasswordFor($ambiente),
             $objectForToken,
-            JsonSchemaFileNameEnum::CONTINGENCY,
+            JsonSchemaFileNameEnum::contingency(),
             $ambiente,
         );
 

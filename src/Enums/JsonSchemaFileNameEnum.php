@@ -69,4 +69,15 @@ enum JsonSchemaFileNameEnum: string
             ? self::CANCELLATION_V3
             : self::CANCELLATION;
     }
+
+    /**
+     * Schema del evento de contingencia segun config('efac.contingency_version'):
+     * v4 (Normativa DTE 2.0, obligatoria desde 2026-12-01) o v3 (anterior).
+     */
+    public static function contingency(?int $version = null): self
+    {
+        return ($version ?? (int) config('efac.contingency_version')) >= 4
+            ? self::CONTINGENCY_V4
+            : self::CONTINGENCY;
+    }
 }
